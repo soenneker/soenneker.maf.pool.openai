@@ -44,19 +44,25 @@ public static class MafPoolOpenAIExtension
             RequestsPerMinute = rpm,
             RequestsPerDay = rpd,
             TokensPerDay = tokensPerDay,
-            AgentFactory = (opts, _) =>
-            {
-                OpenAIClient client = string.IsNullOrEmpty(opts.Endpoint)
-                    ? new OpenAIClient(new ApiKeyCredential(opts.ApiKey!))
-                    : new OpenAIClient(new ApiKeyCredential(opts.ApiKey!), new OpenAIClientOptions { Endpoint = new Uri(opts.Endpoint!, UriKind.Absolute) });
-                var chatClient = client.GetChatClient(opts.ModelId!);
-                IChatClient ichatClient = chatClient.AsIChatClient();
-                AIAgent agent = ichatClient.AsAIAgent(instructions: instructions ?? "You are a helpful assistant.", name: opts.ModelId);
-                return new ValueTask<AIAgent>(agent);
-            }
+            AgentFactory = instructions is null ? static (opts, _) => CreateAgent(opts, "You are a helpful assistant.") : WithInstructions(instructions)
         };
 
         return pool.Add(poolId, key, options, cancellationToken);
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    private static Func<MafOptions, CancellationToken, ValueTask<AIAgent>> WithInstructions(string instructions) =>
+        (options, _) => CreateAgent(options, instructions);
+
+    private static ValueTask<AIAgent> CreateAgent(MafOptions opts, string instructions)
+    {
+        OpenAIClient client = string.IsNullOrEmpty(opts.Endpoint)
+            ? new OpenAIClient(new ApiKeyCredential(opts.ApiKey!))
+            : new OpenAIClient(new ApiKeyCredential(opts.ApiKey!), new OpenAIClientOptions { Endpoint = new Uri(opts.Endpoint!, UriKind.Absolute) });
+        var chatClient = client.GetChatClient(opts.ModelId!);
+        IChatClient ichatClient = chatClient.AsIChatClient();
+        AIAgent agent = ichatClient.AsAIAgent(instructions: instructions, name: opts.ModelId);
+        return new ValueTask<AIAgent>(agent);
     }
 
     /// <summary>
